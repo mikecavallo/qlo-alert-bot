@@ -3,6 +3,7 @@
   "helius_key": "PUT_YOUR_HELIUS_API_KEY_HERE",
   "webhook_url": "https://your-domain.com/hook",
   "webhook_auth": "",
+  "tg_webhook_secret": "",
   "channel": "@your_channel_or_empty_string",
   "min_age_hours": 6,
   "confirmation_minutes": 5,

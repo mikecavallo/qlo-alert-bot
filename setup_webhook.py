@@ -61,12 +61,18 @@ else:
         print("set webhook_url in config.json first")
         sys.exit(1)
 
-    r = call("POST", "/v0/webhooks", {
+    payload = {
         "webhookURL": url,
         "transactionTypes": ["CREATE_POOL"],
         "accountAddresses": [PUMP_AMM],
         "webhookType": "enhanced",
-    })
+    }
+    # Helius sends authHeader as the Authorization header; app.py checks it.
+    if CFG.get("webhook_auth"):
+        payload["authHeader"] = CFG["webhook_auth"]
+    else:
+        print("warning: webhook_auth is empty; /hook will accept unauthenticated requests")
+    r = call("POST", "/v0/webhooks", payload)
     if r and r.get("webhookID"):
         STORE.write_text(r["webhookID"])
         print("created:", r["webhookID"])
