@@ -13,6 +13,8 @@ Run:
 """
 
 import csv
+import hmac
+import html
 import json
 import threading
 import time
@@ -42,6 +44,9 @@ MIN_MOMENTUM_BUYS = int(CFG.get("min_momentum_buys", 20))
 MOMENTUM_WINDOW_SECONDS = int(CFG.get("momentum_window_seconds", 300))
 MOMENTUM_ALERT_COOLDOWN = int(CFG.get("momentum_alert_cooldown", 3600))
 WEBHOOK_AUTH = CFG.get("webhook_auth", "")
+# Optional: the secret_token passed to Telegram setWebhook. When set, /tg
+# rejects updates that lack the matching X-Telegram-Bot-Api-Secret-Token.
+TG_WEBHOOK_SECRET = CFG.get("tg_webhook_secret", "")
 RPC = f"https://mainnet.helius-rpc.com/?api-key={CFG['helius_key']}"
 
 PUMP_PROGRAM = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
@@ -61,7 +66,7 @@ def webhook_authorized(req: Request):
     if not WEBHOOK_AUTH:
         return True
     supplied = req.headers.get("authorization", "")
-    return supplied == WEBHOOK_AUTH
+    return hmac.compare_digest(supplied.encode(), WEBHOOK_AUTH.encode())
 
 
 # ----------------------------------------------------------------- telegram
@@ -388,6 +393,9 @@ def keyboard(mint):
 
 
 def build(mint, symbol, name, mins):
+    # Token symbol/name are attacker-controlled on-chain metadata; escape them
+    # before they go into a parse_mode=HTML Telegram message.
+    symbol, name = html.escape(symbol or ""), html.escape(name or "")
     hours = mins / 60
     age = f"{hours:.1f} h" if hours < 48 else f"{hours / 24:.1f} d"
     title = f"${symbol}" + (f" \u2014 {name}" if name and name != symbol else "")
@@ -514,6 +522,7 @@ async def volume_hook(req: Request):
                 continue
             buy_sol, sell_sol, buys, sells, buyers = result
             sym, name = token_meta(mint)
+            sym, name = html.escape(sym or ""), html.escape(name or "")
             stats["alerts"] += 1
             text = "\n".join([
                 "\U0001F525 <b>MOMENTUM ALERT</b>", "",
@@ -541,6 +550,10 @@ WELCOME = (
 
 @app.post("/tg")
 async def telegram(req: Request):
+    if TG_WEBHOOK_SECRET and not hmac.compare_digest(
+            req.headers.get("x-telegram-bot-api-secret-token", "").encode(),
+            TG_WEBHOOK_SECRET.encode()):
+        return {"ok": False, "error": "unauthorized"}
     upd = await req.json()
     msg = upd.get("message") or {}
     chat = msg.get("chat") or {}
